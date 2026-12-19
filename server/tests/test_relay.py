@@ -9,6 +9,7 @@ import pytest
 from aiohttp import WSMsgType, WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 
+from walkie_relay import __version__
 from walkie_relay.app import create_app
 from walkie_relay.config import Device, Settings, hash_token
 from walkie_relay.relay import MAX_QUEUED, Client
@@ -326,7 +327,7 @@ def test_shutdown_tells_the_walkies():
 
 def test_healthz():
     async def test(http):
-        assert await (await http.get("/healthz")).json() == {"status": "ok", "version": "0.1.0", "connected": 0}
+        assert await (await http.get("/healthz")).json() == {"status": "ok", "version": __version__, "connected": 0}
         await connect(http, "token-1")
         assert (await (await http.get("/healthz")).json())["connected"] == 1
 

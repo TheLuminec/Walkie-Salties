@@ -22,6 +22,7 @@ CODECS = {1, 2}  # IMA ADPCM, PCM
 
 MAX_QUEUED = 100  # audio is dropped beyond this many waiting messages
 MAX_QUEUED_CONTROL = 200  # the connection is hopeless beyond this many
+MAX_EVENTS = 100  # recent connects, disconnects, turns and refusals kept for the admin page
 
 CLOSE_REPLACED = 4000
 CLOSE_POLICY = 1008
@@ -53,10 +54,12 @@ class Client:
     The queue means a walkie with bad WiFi never slows down the others.
     """
 
-    def __init__(self, device: Device, ws: web.WebSocketResponse, stale_s: float):
+    def __init__(self, device: Device, ws: web.WebSocketResponse, stale_s: float, address: str = ""):
         self.device = device
         self.ws = ws
         self.stale_s = stale_s
+        self.address = address  # shown on the admin page
+        self.connected_at = time.time()
         self.audio_rate = RateLimit(40_000, 80_000)
         self.control_rate = RateLimit(10, 30)
         self.dropped = 0
@@ -110,9 +113,10 @@ _closing: set[asyncio.Task] = set()  # keeps the close tasks from being garbage-
 class Channel:
     """A group of walkies that hear each other. One may talk at a time."""
 
-    def __init__(self, name: str, devices: list[Device]):
+    def __init__(self, name: str, devices: list[Device], note=None):
         self.name = name
         self.devices = devices
+        self.note = note or (lambda kind, **fields: None)  # the relay's event list, for the admin page
         self.clients: dict[str, Client] = {}
         self.speaker: Client | None = None
         self.talk_started = 0.0
@@ -156,6 +160,7 @@ class Channel:
         for other in self.others(client):
             other.send({"type": "idle"})
         seconds = time.monotonic() - self.talk_started
+        self.note("talked", id=client.device.id, seconds=round(seconds, 1), ended=revoked or "released")
         log.info("%s stopped talking after %.1f s%s", client.device.id, seconds, f" ({revoked})" if revoked else "")
 
     def relay_audio(self, client: Client, frame: bytes) -> None:
@@ -170,9 +175,51 @@ class Relay:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.devices_by_hash = {d.token_sha256: d for d in settings.devices}
+        self.started = time.time()
+        self.events: deque[dict] = deque(maxlen=MAX_EVENTS)  # newest last; memory only, gone on restart
+        self.last_seen: dict[str, float] = {}  # device id -> when it last disconnected
         self.channels: dict[str, Channel] = {}
         for d in settings.devices:
-            self.channels.setdefault(d.channel, Channel(d.channel, [])).devices.append(d)
+            self.channels.setdefault(d.channel, Channel(d.channel, [], self.note)).devices.append(d)
+
+    def note(self, kind: str, **fields) -> None:
+        self.events.append({"t": round(time.time(), 1), "kind": kind, **fields})
+
+    def status(self) -> dict:
+        """Everything the admin page shows. No tokens or hashes."""
+        channels = []
+        for channel in self.channels.values():
+            devices = []
+            for d in channel.devices:
+                client = channel.clients.get(d.id)
+                devices.append(
+                    {
+                        "id": d.id,
+                        "name": d.name,
+                        "online": client is not None,
+                        "talking": client is not None and channel.speaker is client,
+                        "connected_at": client.connected_at if client else None,
+                        "address": client.address if client else None,
+                        "dropped": client.dropped if client else None,
+                        "last_seen": self.last_seen.get(d.id),
+                    }
+                )
+            channels.append(
+                {
+                    "name": channel.name,
+                    "speaker": channel.speaker.device.id if channel.speaker else None,
+                    "devices": devices,
+                }
+            )
+        return {
+            "started": self.started,
+            "now": time.time(),
+            "connected": self.connected,
+            "registered": len(self.settings.devices),
+            "max_talk_s": self.settings.max_talk_s,
+            "channels": channels,
+            "events": list(self.events)[::-1],
+        }
 
     @property
     def connected(self) -> int:
@@ -198,6 +245,7 @@ class Relay:
         )
         if not old:
             channel.send_presence(but=client)
+        self.note("connected", id=client.device.id, address=client.address, replaced=bool(old))
         log.info("%s connected%s", client.device.id, " (replaced its old connection)" if old else "")
 
     def detach(self, client: Client) -> None:
@@ -208,6 +256,8 @@ class Relay:
         channel.stop_talking(client)
         del channel.clients[client.device.id]
         channel.send_presence()
+        self.last_seen[client.device.id] = time.time()
+        self.note("disconnected", id=client.device.id, dropped=client.dropped)
         log.info("%s disconnected, %d frames dropped", client.device.id, client.dropped)
 
     def handle_text(self, client: Client, text: str) -> None:

@@ -7,6 +7,7 @@ import logging
 from aiohttp import WSMsgType, web
 
 from . import __version__
+from .admin import add_admin_routes
 from .config import Device, Settings, hash_token
 from .relay import Client, Relay
 
@@ -26,9 +27,10 @@ def authenticate(request: web.Request, relay: Relay) -> Device | None:
 async def websocket(request: web.Request) -> web.StreamResponse:
     relay = request.app[RELAY]
     device = authenticate(request, relay)
+    # The proxy connects from localhost, so its header has the real address.
+    source = request.headers.get("CF-Connecting-IP", request.remote or "?")[:45]
     if device is None:
-        # The proxy connects from localhost, so its header has the real address.
-        source = request.headers.get("CF-Connecting-IP", request.remote or "?")
+        relay.note("rejected", address=source)
         log.warning("rejected a connection from %.45r", source)
         raise web.HTTPUnauthorized(text="bad or missing token\n")
 
@@ -43,7 +45,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
         # Keep little audio in the socket buffer, so a slow walkie drops frames and doesn't lag.
         request.transport.set_write_buffer_limits(high=8192)
 
-    client = Client(device, ws, relay.settings.stale_s)
+    client = Client(device, ws, relay.settings.stale_s, source)
     relay.attach(client)
     try:
         async for message in ws:
@@ -65,6 +67,7 @@ def create_app(settings: Settings) -> web.Application:
     relay = app[RELAY] = Relay(settings)
     app.router.add_get("/ws", websocket)
     app.router.add_get("/healthz", healthz)
+    add_admin_routes(app, relay)
 
     async def background(_: web.Application):
         task = asyncio.create_task(relay.watch_turns())

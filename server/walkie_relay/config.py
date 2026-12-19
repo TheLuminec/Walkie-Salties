@@ -32,6 +32,11 @@ class Settings:
     silent_s: float = 3.0  # a turn ends after this long without audio
     stale_s: float = 1.0  # queued audio older than this is dropped, not sent
     heartbeat_s: float = 25.0  # Cloudflare closes connections idle for about 100 s
+    # The admin page (/admin) sits behind a Cloudflare Access login. It stays off until both are set.
+    access_team_domain: str = ""  # <team>.cloudflareaccess.com
+    access_aud: str = ""  # the Access application's audience tag
+    access_jwks_file: str = "/var/lib/walkie-relay/access-jwks.json"
+    admin_emails: tuple[str, ...] = ()  # empty: anyone the Access policy lets in
 
 
 def hash_token(token: str) -> str:
@@ -91,4 +96,8 @@ def load_settings() -> Settings:
         port=port,
         devices=load_devices(devices_path()),
         max_talk_s=max_talk_s,
+        access_team_domain=os.environ.get("WALKIE_ACCESS_TEAM_DOMAIN", "").strip(),
+        access_aud=os.environ.get("WALKIE_ACCESS_AUD", "").strip(),
+        access_jwks_file=os.environ.get("WALKIE_ACCESS_JWKS_FILE", "/var/lib/walkie-relay/access-jwks.json"),
+        admin_emails=tuple(e.strip().lower() for e in os.environ.get("WALKIE_ADMIN_EMAILS", "").split(",") if e.strip()),
     )

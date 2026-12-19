@@ -61,15 +61,33 @@ proxy or a Cloudflare Tunnel, before you expose it to the internet.
 with a Cloudflare Tunnel:
 
 ```
-sudo deploy/install.sh v0.1.0
+sudo deploy/install.sh v0.2.0
 sudo walkie-devices add salt-1 --name "Caleb"
 ```
 
 `walkie-devices add` prints the walkie's token on the screen. Run it in a plain terminal, not in a session that
 records its output, such as an AI agent, `script` or CI.
 
-Point the tunnel's hostname at `http://127.0.0.1:8097`. Don't put a Cloudflare Access login in front of it,
-because the walkies can't sign in.
+Point the tunnel's hostname at `http://127.0.0.1:8097`. Don't put a Cloudflare Access login in front of
+`/ws` or `/healthz`, because the walkies can't sign in.
+
+### Admin page
+
+`/admin` shows the relay's health, which walkies are connected or talking, and recent connects, turns and
+refused connections. It is read-only and stays off (HTTP 503) until you set it up:
+
+1. In Cloudflare Zero Trust, add a self-hosted Access application for `<hostname>/admin` (path `admin`), with a
+   policy that lets you in. Leave the rest of the hostname without Access.
+2. Copy the application's audience (AUD) tag and run, in a plain terminal:
+
+```
+sudo walkie-admin-access <team>.cloudflareaccess.com <AUD tag>
+```
+
+The relay checks Cloudflare's signed login token on every admin request, so the page stays closed even if the
+Access rule is removed by mistake. A timer downloads Access's signing keys every hour, because the relay
+itself has no outbound network. A third argument limits the page to given emails; `walkie-admin-access off`
+turns it off. Both restart the relay, which disconnects the walkies for a moment.
 
 ## Tests
 

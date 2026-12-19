@@ -20,13 +20,43 @@ walkie ──┘                                   └── walkie
 | `deploy/` | Installer, systemd unit and nginx site for a Linux server |
 | `docs/PROTOCOL.md` | How a walkie talks to the server |
 | `tools/relay_check.py` | Tests a running relay with simulated walkies |
+| `tools/echo_bot.py` | A pretend walkie that repeats what it hears, for testing one walkie alone |
+| `firmware/walkie/` | Arduino sketch for the walkies |
+| `firmware/tests/` | Tests for the firmware that run on a PC |
 | `firmware/walkie_board_test/` | Arduino sketch that tests a newly soldered board |
 
 ## Status
 
-- Relay server: works with simulated walkies. Not yet used by a real board.
+- Relay server: running, and works with simulated walkies. Not yet used by a real board.
+- Walkie firmware: first version. Its network and audio code pass tests on a PC against a real relay.
+  Not yet run on a board.
 - Board test sketch: compiles. Not yet run on a board.
-- Walkie firmware: not written yet.
+
+## Set up a walkie
+
+1. Solder the board and check it with `firmware/walkie_board_test`.
+2. Install the ArduinoJson library (version 7) and upload `firmware/walkie`. The board settings are at the
+   top of the sketch. Every walkie runs the same sketch.
+3. Open the serial monitor at 115200 baud with line ending "Newline". Enter the WiFi network with `wifi add`
+   and the walkie's token with `token`, then type `restart`. The board remembers them.
+
+Networks that need a username or a login page, such as most campus WiFi, don't work yet. A phone hotspot does.
+
+| RGB LED | Meaning |
+|---|---|
+| Purple, blinking | Needs setup |
+| Blue, blinking | Connecting to WiFi |
+| Cyan, blinking | Connecting to the relay |
+| Red, blinking fast | The relay refused the token |
+| Dim orange | Ready |
+| Yellow | Asking to talk |
+| Red | You are on the air |
+| Green | Someone else is talking |
+| Purple | The button is down but not in use. Release it and press again. |
+
+Each small red LED is one of the other walkies: on means online, blinking means talking.
+
+**Testing with one walkie:** run `tools/echo_bot.py` on a PC with a spare token. It repeats whatever you say.
 
 ## Run the server
 
@@ -77,6 +107,12 @@ because the walkies can't sign in.
 cd server
 pip install -r requirements-dev.txt
 python -m pytest
+```
+
+The firmware's tests need a C++ compiler (`pip install ziglang` is enough) and the ArduinoJson library:
+
+```
+python firmware/tests/run.py
 ```
 
 To check a running server, put two or more device tokens in `WALKIE_TOKENS`, separated by commas:

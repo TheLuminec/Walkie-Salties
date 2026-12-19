@@ -1,0 +1,34 @@
+#!/bin/bash
+# Turn on the relay's admin page (/admin) once its Cloudflare Access application exists. Installed to
+# /usr/local/bin by install.sh.
+#   walkie-admin-access <team>.cloudflareaccess.com <application audience (AUD) tag> [allowed emails, comma-separated]
+#   walkie-admin-access off
+# It writes the settings to /etc/walkie-relay/walkie-relay.env, fetches the team's signing keys and restarts
+# the relay, which disconnects every walkie for a moment.
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+set -euo pipefail
+ENV=/etc/walkie-relay/walkie-relay.env
+TEAM="${1:-}"; AUD="${2:-}"; EMAILS="${3:-}"
+if [ "$TEAM" != off ]; then
+    [[ "$TEAM" =~ ^[a-z0-9-]+\.cloudflareaccess\.com$ ]] || { echo "first argument: <team>.cloudflareaccess.com, or off"; exit 2; }
+    [[ "$AUD" =~ ^[0-9a-f]{64}$ ]] || { echo "second argument: the application's AUD tag (64 hex digits)"; exit 2; }
+    [[ "$EMAILS" =~ ^[A-Za-z0-9@._+,-]*$ ]] || { echo "third argument: emails separated by commas, no spaces"; exit 2; }
+fi
+touch "$ENV"
+sed -i -E '/^(WALKIE_ACCESS_TEAM_DOMAIN|WALKIE_ACCESS_AUD|WALKIE_ADMIN_EMAILS)=/d' "$ENV"
+if [ "$TEAM" != off ]; then
+    printf 'WALKIE_ACCESS_TEAM_DOMAIN=%s\nWALKIE_ACCESS_AUD=%s\nWALKIE_ADMIN_EMAILS=%s\n' "$TEAM" "$AUD" "$EMAILS" >> "$ENV"
+fi
+chown root:walkie-relay "$ENV"
+chmod 640 "$ENV"
+if [ "$TEAM" = off ]; then
+    systemctl restart walkie-relay
+    echo "Admin page off. Relay restarted."
+    exit 0
+fi
+systemctl start walkie-relay-jwks.service || { echo "FAILED to fetch the signing keys: journalctl -u walkie-relay-jwks -n 20"; exit 1; }
+systemctl restart walkie-relay
+sleep 1
+journalctl -u walkie-relay -n 6 --no-pager -o cat | grep -E 'admin page|Access' || true
+echo "Admin page on. Relay restarted. Without a login it must refuse:"
+curl -s -o /dev/null -m 5 -w '  /admin through nginx, no token: HTTP %{http_code} (403 expected)\n' http://127.0.0.1:8097/admin

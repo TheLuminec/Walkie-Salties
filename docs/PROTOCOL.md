@@ -88,3 +88,8 @@ falls more than 1 s behind.
 ## Health check
 
 `GET /healthz` returns `{"status":"ok","version":"...","connected":<count>}`. It needs no token.
+
+## Admin page
+
+`GET /admin` is a page for the owner, not for walkies. It needs a Cloudflare Access login and answers 503
+when the server has not been set up for one. Its data comes from `GET /admin/api/status`. See the README.

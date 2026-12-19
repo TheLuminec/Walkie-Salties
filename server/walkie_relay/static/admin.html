@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Walkie relay</title>
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<header>
+  <h1>Walkie relay</h1>
+  <p id="state" class="pill wait">loading</p>
+</header>
+<section class="tiles" aria-label="Summary">
+  <div class="tile"><span class="label">Connected</span><span class="value" id="connected">-</span></div>
+  <div class="tile"><span class="label">Talking</span><span class="value" id="talking">-</span></div>
+  <div class="tile"><span class="label">Up for</span><span class="value" id="uptime">-</span></div>
+  <div class="tile"><span class="label">Version</span><span class="value" id="version">-</span></div>
+</section>
+<main>
+  <div id="channels"></div>
+  <section>
+    <h2>Recent events</h2>
+    <p class="hint">Kept in memory only: the list starts again when the relay restarts.</p>
+    <table id="events">
+      <thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+<footer><span id="viewer"></span> <span id="updated"></span></footer>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

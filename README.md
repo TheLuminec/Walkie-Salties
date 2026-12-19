@@ -65,6 +65,9 @@ sudo deploy/install.sh v0.1.0
 sudo walkie-devices add salt-1 --name "Caleb"
 ```
 
+`walkie-devices add` prints the walkie's token on the screen. Run it in a plain terminal, not in a session that
+records its output, such as an AI agent, `script` or CI.
+
 Point the tunnel's hostname at `http://127.0.0.1:8097`. Don't put a Cloudflare Access login in front of it,
 because the walkies can't sign in.
 

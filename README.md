@@ -17,6 +17,7 @@ walkie ──┘                                   └── walkie
 | Folder | Contents |
 |---|---|
 | `server/` | The relay server (Python, aiohttp) |
+| `deploy/` | Installer, systemd unit and nginx site for a Linux server |
 | `docs/PROTOCOL.md` | How a walkie talks to the server |
 | `tools/relay_check.py` | Tests a running relay with simulated walkies |
 | `firmware/walkie_board_test/` | Arduino sketch that tests a newly soldered board |
@@ -53,6 +54,19 @@ the token straight away. Restart the server after changing the device list.
 
 The server speaks plain HTTP and WebSocket. Put it behind something that adds TLS, such as a reverse
 proxy or a Cloudflare Tunnel, before you expose it to the internet.
+
+## Deploy
+
+`deploy/` installs the relay on a Linux server as a locked-down systemd service behind nginx, for use
+with a Cloudflare Tunnel:
+
+```
+sudo deploy/install.sh v0.1.0
+sudo walkie-devices add salt-1 --name "Caleb"
+```
+
+Point the tunnel's hostname at `http://127.0.0.1:8097`. Don't put a Cloudflare Access login in front of it,
+because the walkies can't sign in.
 
 ## Tests
 

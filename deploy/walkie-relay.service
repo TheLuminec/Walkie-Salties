@@ -1,0 +1,57 @@
+[Unit]
+Description=walkie-relay: voice relay for the Walkie-Salties push-to-talk boards
+After=network.target
+
+[Service]
+Type=simple
+User=walkie-relay
+Group=walkie-relay
+WorkingDirectory=/opt/walkie-relay/app
+Environment=WALKIE_HOST=127.0.0.1 WALKIE_PORT=8002 WALKIE_DEVICES=/etc/walkie-relay/devices.json
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Optional overrides, such as WALKIE_MAX_TALK_S. The leading "-" lets the service start without the file.
+EnvironmentFile=-/etc/walkie-relay/walkie-relay.env
+ExecStart=/opt/walkie-relay/venv/bin/python -m walkie_relay
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+# Loopback only: nginx is the only client and the relay makes no outbound connections.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# Writes nothing to disk: the whole filesystem is read-only for it.
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+# Cannot starve the other services on the machine.
+MemoryMax=256M
+TasksMax=32
+CPUQuota=100%
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target

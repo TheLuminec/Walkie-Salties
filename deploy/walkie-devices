@@ -1,0 +1,17 @@
+#!/bin/bash
+# Manage the relay's device list on the server. Installed to /usr/local/bin by install.sh.
+#   walkie-devices list
+#   walkie-devices add salt-1 --name "Caleb"     prints the token once
+#   walkie-devices remove salt-1
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+cd /opt/walkie-relay/app || exit 1
+export WALKIE_DEVICES=/etc/walkie-relay/devices.json PYTHONDONTWRITEBYTECODE=1
+/opt/walkie-relay/venv/bin/python -m walkie_relay.devices "$@" || exit
+case "${1:-}" in
+add | remove)
+    chown root:walkie-relay "$WALKIE_DEVICES"
+    chmod 640 "$WALKIE_DEVICES"
+    # Only a changed list needs a restart, because a restart disconnects every walkie for a moment.
+    systemctl restart walkie-relay && echo "Relay restarted."
+    ;;
+esac

@@ -1,0 +1,22 @@
+# Secrets: device tokens, WiFi passwords
+secrets.h
+devices.json
+*.env
+tokens*.txt
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Arduino
+build/
+
+# Board exports: not published until the final layout is exported
+/easyeda export/
+/review/
+/*.pdf
+/*.epro2
+/*.tel
+*.step

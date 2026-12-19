@@ -1,0 +1,10 @@
+{
+  "devices": [
+    {
+      "id": "salt-1",
+      "name": "Caleb",
+      "channel": "main",
+      "token_sha256": "<written by: python -m walkie_relay.devices add salt-1 --name Caleb>"
+    }
+  ]
+}

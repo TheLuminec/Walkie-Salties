@@ -21,6 +21,18 @@
 <main>
   <div id="channels"></div>
   <section>
+    <h2>Listen and record</h2>
+    <p class="hint">Recordings are made in this tab: keep it open, and download them before you close it. Quiet between turns is cut to half a second.</p>
+    <div class="controls">
+      <label id="listen-pick" hidden>Channel <select id="listen-channel"></select></label>
+      <button id="listen" type="button" aria-pressed="false" disabled>Listen</button>
+      <button id="record" type="button" aria-pressed="false" disabled>Record</button>
+      <span id="listen-state" class="pill off">off</span>
+    </div>
+    <p id="listen-note" class="note" role="status"></p>
+    <ul id="recordings"></ul>
+  </section>
+  <section>
     <h2>Recent events</h2>
     <p class="hint">Kept in memory only: the list starts again when the relay restarts.</p>
     <table id="events">
@@ -30,6 +42,7 @@
   </section>
 </main>
 <footer><span id="viewer"></span> <span id="updated"></span></footer>
+<script src="/admin/listen.js"></script>
 <script src="/admin/admin.js"></script>
 </body>
 </html>

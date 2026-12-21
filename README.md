@@ -91,7 +91,7 @@ proxy or a Cloudflare Tunnel, before you expose it to the internet.
 with a Cloudflare Tunnel:
 
 ```
-sudo deploy/install.sh v0.2.0
+sudo deploy/install.sh v0.3.0
 sudo walkie-devices add salt-1 --name "Caleb"
 ```
 
@@ -104,7 +104,8 @@ Point the tunnel's hostname at `http://127.0.0.1:8097`. Don't put a Cloudflare A
 ### Admin page
 
 `/admin` shows the relay's health, which walkies are connected or talking, and recent connects, turns and
-refused connections. It is read-only and stays off (HTTP 503) until you set it up:
+refused connections. You can also listen to a channel there and record it to an MP3. It can't change anything or
+talk, and stays off (HTTP 503) until you set it up:
 
 1. In Cloudflare Zero Trust, add a self-hosted Access application for `<hostname>/admin` (path `admin`), with a
    policy that lets you in. Leave the rest of the hostname without Access.
@@ -118,6 +119,15 @@ The relay checks Cloudflare's signed login token on every admin request, so the 
 Access rule is removed by mistake. A timer downloads Access's signing keys every hour, because the relay
 itself has no outbound network. A third argument limits the page to given emails; `walkie-admin-access off`
 turns it off. Both restart the relay, which disconnects the walkies for a moment.
+
+**Recording:** press Record, talk on a walkie, press Stop recording, then use the download link. The MP3 is made in
+your browser and exists only in that tab until you download it; the relay never stores audio. The quiet between turns
+is cut to half a second. The walkies don't show that someone is listening, so tell the people using them. The page
+itself shows how many are listening, and who started and stopped. If a walkie is near the computer, record without
+pressing Listen, or the two will howl.
+
+The page's MP3 encoder, `server/walkie_relay/static/lame.js`, is an unmodified copy of
+[lamejs](https://github.com/shijinyu/lamejs) (LGPL-3.0), based on [LAME](https://lame.sourceforge.net).
 
 ## Tests
 

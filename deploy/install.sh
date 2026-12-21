@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install or update walkie-relay on the server. Safe to run again.
 #   sudo deploy/install.sh            deploy the checkout's HEAD
-#   sudo deploy/install.sh v0.2.0     deploy a tag or commit
+#   sudo deploy/install.sh v0.3.0     deploy a tag or commit
 #
 # Everything installed comes from that commit, never from uncommitted files:
 #   - system user walkie-relay; code in /opt/walkie-relay/app, venv in /opt/walkie-relay/venv

@@ -32,3 +32,12 @@ td.num { font-variant-numeric: tabular-nums; }
 .hint { margin: 0 0 .4rem; }
 footer { margin: 1.5rem 0 .5rem; }
 .wrap { overflow-x: auto; }
+.controls { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+button, select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--muted); border-radius: .4rem; padding: .35rem .8rem; }
+button { cursor: pointer; font-weight: 600; }
+button[aria-pressed="true"] { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
+button:disabled, select:disabled { opacity: .55; cursor: default; }
+.note { margin: .4rem 0; }
+.note:empty { display: none; }
+#recordings { margin: .6rem 0; padding: 0; list-style: none; }
+#recordings a { color: inherit; font-weight: 600; }

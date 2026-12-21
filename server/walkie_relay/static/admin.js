@@ -28,6 +28,8 @@ const EVENTS = {
   connected: (e) => ["Connected", e.id + (e.address ? " from " + e.address : "") + (e.replaced ? " (replaced its old connection)" : "")],
   disconnected: (e) => ["Disconnected", e.id + (e.dropped ? ", " + e.dropped + " frames dropped" : "")],
   talked: (e) => ["Talked", e.id + " for " + e.seconds + " s" + (e.ended === "released" ? "" : " (ended: " + e.ended.replace("_", " ") + ")")],
+  listening: (e) => ["Started listening", (e.email || "someone") + " on channel " + e.channel],
+  listened: (e) => ["Stopped listening", (e.email || "someone") + " on channel " + e.channel + " after " + span(e.seconds)],
   rejected: (e) => ["Refused a walkie", "bad or missing token, from " + e.address],
   admin_refused: (e) => ["Refused this page", e.reason + ", from " + e.address],
 };
@@ -42,12 +44,14 @@ function draw(d) {
   $("viewer").textContent = d.viewer ? "Signed in as " + d.viewer + "." : "";
   $("updated").textContent = "Updated " + new Date().toLocaleTimeString() + ".";
 
+  setChannels(d.channels.map((c) => c.name)); // in listen.js
+
   const box = $("channels");
   box.replaceChildren();
   if (!d.channels.length) box.append(el("p", "No walkies are registered yet. Add one on the server with: sudo walkie-devices add <id>", "hint"));
   for (const c of d.channels) {
     const section = el("section");
-    section.append(el("h2", "Channel " + c.name));
+    section.append(el("h2", "Channel " + c.name + (c.listeners ? " (" + c.listeners + " listening here)" : "")));
     const wrap = el("div", null, "wrap");
     const table = el("table");
     const head = el("tr");

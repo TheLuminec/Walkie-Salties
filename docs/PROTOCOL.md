@@ -93,3 +93,8 @@ falls more than 1 s behind.
 
 `GET /admin` is a page for the owner, not for walkies. It needs a Cloudflare Access login and answers 503
 when the server has not been set up for one. Its data comes from `GET /admin/api/status`. See the README.
+
+`GET /admin/api/listen?channel=<name>` is a WebSocket that only listens. It needs the same login, and an `Origin`
+header that matches the host. The first message is `{"type":"listening","channel","speaker"}`. After that come the
+channel's `talking` and `idle` messages and its audio frames, unchanged. Listeners don't appear in `peers`. Sending
+anything closes the connection, and close code 4001 means the login ran out.

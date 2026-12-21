@@ -49,13 +49,13 @@ class RateLimit:
 
 
 class Client:
-    """One connected walkie and its queue of outgoing messages.
+    """One connection and its queue of outgoing messages: a walkie, or a listener on the admin page.
 
     The queue means a walkie with bad WiFi never slows down the others.
     """
 
-    def __init__(self, device: Device, ws: web.WebSocketResponse, stale_s: float, address: str = ""):
-        self.device = device
+    def __init__(self, device: Device | None, ws: web.WebSocketResponse, stale_s: float, address: str = ""):
+        self.device = device  # None for a listener
         self.ws = ws
         self.stale_s = stale_s
         self.address = address  # shown on the admin page
@@ -118,6 +118,7 @@ class Channel:
         self.devices = devices
         self.note = note or (lambda kind, **fields: None)  # the relay's event list, for the admin page
         self.clients: dict[str, Client] = {}
+        self.listeners: set[Client] = set()  # admin pages: they hear everything and never talk
         self.speaker: Client | None = None
         self.talk_started = 0.0
         self.last_audio = 0.0
@@ -149,6 +150,8 @@ class Channel:
         client.send({"type": "granted"})
         for other in self.others(client):
             other.send({"type": "talking", "id": client.device.id})
+        for listener in self.listeners:
+            listener.send({"type": "talking", "id": client.device.id})
         log.info("%s started talking in %s", client.device.id, self.name)
 
     def stop_talking(self, client: Client, revoked: str | None = None) -> None:
@@ -159,6 +162,8 @@ class Channel:
             client.send({"type": "revoked", "reason": revoked})
         for other in self.others(client):
             other.send({"type": "idle"})
+        for listener in self.listeners:
+            listener.send({"type": "idle"})
         seconds = time.monotonic() - self.talk_started
         self.note("talked", id=client.device.id, seconds=round(seconds, 1), ended=revoked or "released")
         log.info("%s stopped talking after %.1f s%s", client.device.id, seconds, f" ({revoked})" if revoked else "")
@@ -169,6 +174,8 @@ class Channel:
         self.last_audio = time.monotonic()
         for other in self.others(client):
             other.send_audio(frame)
+        for listener in self.listeners:
+            listener.send_audio(frame)
 
 
 class Relay:
@@ -208,6 +215,7 @@ class Relay:
                 {
                     "name": channel.name,
                     "speaker": channel.speaker.device.id if channel.speaker else None,
+                    "listeners": len(channel.listeners),
                     "devices": devices,
                 }
             )
@@ -260,6 +268,20 @@ class Relay:
         self.note("disconnected", id=client.device.id, dropped=client.dropped)
         log.info("%s disconnected, %d frames dropped", client.device.id, client.dropped)
 
+    def listen(self, channel: Channel, client: Client, email: str) -> None:
+        channel.listeners.add(client)
+        speaker = channel.speaker.device.id if channel.speaker else None
+        client.send({"type": "listening", "channel": channel.name, "speaker": speaker})
+        self.note("listening", email=email, channel=channel.name)
+        log.info("%r started listening to %s", email, channel.name)
+
+    def stop_listening(self, channel: Channel, client: Client, email: str) -> None:
+        client.stop()
+        channel.listeners.discard(client)
+        seconds = round(time.time() - client.connected_at, 1)
+        self.note("listened", email=email, channel=channel.name, seconds=seconds)
+        log.info("%r stopped listening to %s after %.1f s", email, channel.name, seconds)
+
     def handle_text(self, client: Client, text: str) -> None:
         if not client.control_rate.allow():
             log.warning("%s sent too many messages", client.device.id)
@@ -303,7 +325,7 @@ class Relay:
             self.end_overdue_turns()
 
     async def close_all(self) -> None:
-        clients = [c for channel in self.channels.values() for c in channel.clients.values()]
+        clients = [c for channel in self.channels.values() for c in (*channel.clients.values(), *channel.listeners)]
         for client in clients:
             client.stop()
         await asyncio.gather(

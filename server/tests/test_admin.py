@@ -6,6 +6,7 @@ import time
 
 import jwt
 import pytest
+from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -20,7 +21,16 @@ DEVICES = (
     Device("salt-2", "Zach", "main", hash_token("token-2")),
     Device("other-1", "Elsewhere", "other", hash_token("token-other")),
 )
-PATHS = ["/admin", "/admin/", "/admin/admin.js", "/admin/admin.css", "/admin/api/status"]
+PATHS = [
+    "/admin",
+    "/admin/",
+    "/admin/admin.js",
+    "/admin/listen.js",
+    "/admin/lame.js",
+    "/admin/admin.css",
+    "/admin/api/status",
+    "/admin/api/listen?channel=main",
+]
 
 
 @pytest.fixture(scope="module")
@@ -148,8 +158,10 @@ def test_the_page_only_uses_paths_under_admin():
 
     html = (STATIC / "admin.html").read_text()
     js = (STATIC / "admin.js").read_text()
+    listen = (STATIC / "listen.js").read_text()
     assert 'const API = "/admin/api/status"' in js
-    assert "innerHTML" not in js  # device names are shown as text, never as markup
+    assert '"/admin/api/listen?channel="' in listen and 'script.src = "/admin/lame.js"' in listen
+    assert "innerHTML" not in js + listen  # device names are shown as text, never as markup
     for line in html.splitlines():
         for attr in ("href=", "src="):
             if attr in line:
@@ -204,6 +216,106 @@ def test_status_shows_who_is_connected_and_never_a_token(keys, jwks_file):
         assert data["events"][1]["ended"] == "released"
 
     run(test, jwks_file)
+
+
+async def walkie(http, tok):
+    ws = await http.ws_connect("/ws", headers={"Authorization": f"Bearer {tok}"})
+    await ws.receive_json(timeout=2)
+    return ws
+
+
+def listen(http, tok, channel="main", origin=None):
+    here = f"http://{http.host}:{http.port}"
+    return http.ws_connect(
+        f"/admin/api/listen?channel={channel}", headers={"Cf-Access-Jwt-Assertion": tok}, origin=origin or here
+    )
+
+
+def test_a_listener_hears_its_channel_and_nothing_else(keys, jwks_file):
+    async def test(http):
+        caleb, zach, other = [await walkie(http, t) for t in ("token-1", "token-2", "token-other")]
+        ear = await listen(http, token(keys))
+        assert await ear.receive_json(timeout=2) == {"type": "listening", "channel": "main", "speaker": None}
+
+        for ws in (other, caleb):  # the other channel talks first, and must not be heard
+            await ws.send_json({"type": "talk"})
+            while (await ws.receive_json(timeout=2))["type"] != "granted":
+                pass
+            await ws.send_bytes(bytes([1, 0, 7 if ws is caleb else 9, 0]) + bytes(324))
+        assert await ear.receive_json(timeout=2) == {"type": "talking", "id": "salt-1"}
+        assert await ear.receive_bytes(timeout=2) == bytes([1, 0, 7, 0]) + bytes(324)
+
+        late = await listen(http, token(keys))  # joins in the middle of a turn
+        assert (await late.receive_json(timeout=2))["speaker"] == "salt-1"
+        data = await (await get(http, "/admin/api/status", token(keys))).json()
+        assert [c["listeners"] for c in data["channels"]] == [2, 0]
+        assert data["connected"] == 3  # listeners are not walkies
+
+        await caleb.send_json({"type": "release"})
+        assert await ear.receive_json(timeout=2) == {"type": "idle"}
+        await ear.close()
+        await late.close()
+        await asyncio.sleep(0.1)
+        data = await (await get(http, "/admin/api/status", token(keys))).json()
+        assert [c["listeners"] for c in data["channels"]] == [0, 0]
+        events = [(e["kind"], e.get("email")) for e in data["events"]]
+        assert events.count(("listening", "owner@example.com")) == 2
+        assert events.count(("listened", "owner@example.com")) == 2
+
+    run(test, jwks_file)
+
+
+def test_a_listener_cannot_talk(keys, jwks_file):
+    async def test(http):
+        caleb = await walkie(http, "token-1")
+        ear = await listen(http, token(keys))
+        await ear.receive_json(timeout=2)
+        await ear.send_json({"type": "talk"})
+        assert (await ear.receive(timeout=2)).type.name in ("CLOSE", "CLOSED", "CLOSING")
+        with pytest.raises(asyncio.TimeoutError):
+            await caleb.receive(timeout=0.2)
+
+    run(test, jwks_file)
+
+
+def test_listening_is_refused_from_other_sites_and_without_a_login(keys, jwks_file):
+    async def status_of(http, tok, **kwargs):
+        with pytest.raises(WSServerHandshakeError) as e:
+            await listen(http, tok, **kwargs)
+        return e.value.status
+
+    async def test(http):
+        here = f"http://{http.host}:{http.port}"
+        assert await status_of(http, "not-a-token") == 403
+        assert await status_of(http, token(keys, email="guest@example.com")) == 403
+        for origin in ("https://evil.example", "null", here + ".evil.example", "https://evil.example/" + here):
+            assert await status_of(http, token(keys), origin=origin) == 403, origin
+        no_origin = await get(http, "/admin/api/listen?channel=main", token(keys))
+        assert no_origin.status == 403
+        assert await status_of(http, token(keys), channel="nope") == 404
+
+    run(test, jwks_file, admin_emails=("owner@example.com",))
+
+
+def test_listening_ends_when_the_login_runs_out(keys, jwks_file):
+    async def test(http):
+        ear = await listen(http, token(keys, exp=int(time.time()) + 2))
+        await ear.receive_json(timeout=2)
+        assert (await ear.receive(timeout=4)).type.name in ("CLOSE", "CLOSED", "CLOSING")
+        assert ear.close_code == 4001
+
+    run(test, jwks_file)
+
+
+def test_the_relay_stops_promptly_while_someone_listens(keys, jwks_file):
+    started = []
+
+    async def test(http):
+        await (await listen(http, token(keys))).receive_json(timeout=2)
+        started.append(time.monotonic())  # leaves the socket open; run() now stops the server
+
+    run(test, jwks_file)
+    assert time.monotonic() - started[0] < 5
 
 
 def test_events_are_capped(keys, jwks_file):

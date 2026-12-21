@@ -27,10 +27,10 @@ walkie ──┘                                   └── walkie
 
 ## Status
 
-- Relay server: running, and works with simulated walkies. Not yet used by a real board.
+- Relay server: running, and works with simulated walkies. Real boards connect to it.
 - Walkie firmware: first version. Its network and audio code pass tests on a PC against a real relay.
-  Not yet run on a board.
-- Board test sketch: compiles. Not yet run on a board.
+  Runs on the built boards and connects to the relay.
+- Board test sketch: the echo and LED tests pass on the built boards.
 
 ## Set up a walkie
 

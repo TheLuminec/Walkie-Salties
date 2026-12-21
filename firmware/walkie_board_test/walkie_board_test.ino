@@ -61,7 +61,8 @@ void ampOn(bool on) {
 }
 
 void rgb(uint8_t r, uint8_t g, uint8_t b) {
-  rgbLedWriteOrdered(PIN_RGB, LED_COLOR_ORDER_GRB, r, g, b);
+  // The WS2812D-F8 takes red first, unlike most WS2812s (seen on the built boards).
+  rgbLedWriteOrdered(PIN_RGB, LED_COLOR_ORDER_RGB, r, g, b);
 }
 
 void check(const char *name, bool ok, const char *hint) {
